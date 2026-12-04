@@ -94,12 +94,13 @@
   .pack-title{font-size:12.5px;font-weight:600;line-height:1.4;color:var(--accent-deep);margin-bottom:10px;}
   .pack-empty{font-size:14px;color:var(--ink-soft);line-height:1.5;}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;}
-  /* add-ons: tick as many as needed */
-  .addon-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid rgba(255,97,21,.18);cursor:pointer;}
-  .addon-row:first-of-type{border-top:none;}
-  .addon-row input{width:22px;min-height:22px;height:22px;padding:0;margin:2px 0 0;flex:none;accent-color:var(--accent);}
-  .addon-row span{font-size:15px;line-height:1.5;}
-  .addon-total{margin-top:10px;font-size:14px;font-weight:600;color:var(--accent-deep);}
+  /* Wifi / Wifi + TV radio buttons: the whole box is clickable */
+  .plans{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+  .plan{display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 14px;margin:0;cursor:pointer;
+    background:#fff;border:1.5px solid var(--paper-line);border-radius:12px;font-size:17px;font-weight:600;color:var(--ink);}
+  .plan input{width:22px;min-height:22px;height:22px;padding:0;margin:0;flex:none;accent-color:var(--accent);}
+  .plan:has(input:checked){border-color:var(--accent);background:rgba(255,97,21,.08);}
+  .plans.invalid .plan{border-color:var(--unpaid-red);}
   .pl{font-size:12.5px;color:var(--ink-soft);margin-bottom:2px;line-height:1.5;}
   .pv{font-size:15px;line-height:1.5;overflow-wrap:anywhere;}
   .pv.mono{font-family:'IBM Plex Mono',monospace;font-size:14px;}
@@ -212,7 +213,7 @@
   // The Apps Script Web app URL. Normally you do NOT need to paste it here: the profile icon on the
   // search page opens this page with the same URL already attached. Paste it only if you open this page directly.
   // ============================================================
-  const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbyb-lcxlmGFXAVj8A5J95j-OpZZHIodA_sTHWl9HTrjEHfku-b6hLcF3flY0vApMASg/exec";
+  const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbzqnbUbid8fQ4TmvTl4110x5TB3PkULCMmuPpgIz6NAnAZXV7gdA_Voe6VT6URtTdbT/exec";
   const SEARCH_PAGE = "customer-search.html";
 
   // Sheet columns that must be filled in before a customer can be saved
@@ -245,13 +246,14 @@
     ],
     packages: {
       headers: ["pack_id","pack_speed","pack_type","pack_price_month","months","discount"],
-      rows: [["P01","30 Mbps","Basic","499","1","0%"],["P02","50 Mbps","Standard","699","1","0%"],["P03","100 Mbps","Fibre","999","1","0%"],["P04","200 Mbps","Unlimited","1499","1","0%"],
+      rows: [["T01","50 Mbps","Wifi + TV Basic","799","1","0%"],["T02","100 Mbps","Wifi + TV Fibre","1199","1","0%"],["T03","100 Mbps","Wifi + TV Fibre","1199","12","15%"],
+             ["P01","30 Mbps","Basic","499","1","0%"],["P02","50 Mbps","Standard","699","1","0%"],["P03","100 Mbps","Fibre","999","1","0%"],["P04","200 Mbps","Unlimited","1499","1","0%"],
              ["P05","50 Mbps","Standard","699","6","5%"],["P06","100 Mbps","Fibre","999","6","10%"],["P07","100 Mbps","Fibre","999","12","15%"],["P08","200 Mbps","Unlimited","1499","12","15%"]]
     },
-    addons: {
-      headers: ["pack_id","pack_type","pack_price_month","months"],
-      rows: [["A01","Extra router","100","1"],["A02","Static IP","200","1"],["A03","OTT bundle","150","1"]]
-    },
+    packGroups: [
+      { label: "Wifi", rows: [["P01","30 Mbps","Basic","499","1","0%"],["P02","50 Mbps","Standard","699","1","0%"],["P03","100 Mbps","Fibre","999","1","0%"],["P04","200 Mbps","Unlimited","1499","1","0%"],["P05","50 Mbps","Standard","699","6","5%"],["P06","100 Mbps","Fibre","999","6","10%"],["P07","100 Mbps","Fibre","999","12","15%"],["P08","200 Mbps","Unlimited","1499","12","15%"]] },
+      { label: "Wifi + TV", rows: [["T01","50 Mbps","Wifi + TV Basic","799","1","0%"],["T02","100 Mbps","Wifi + TV Fibre","1199","1","0%"],["T03","100 Mbps","Wifi + TV Fibre","1199","12","15%"]] }
+    ],
     villages: {
       headers: ["villages","vill_te","vill_id"],
       rows: [["Ramapuram","రామాపురం","V01"],["Kothapalli","కొత్తపల్లి","V02"],["Venkatapuram","వెంకటాపురం","V03"],["Lakshmipuram","లక్ష్మీపురం","V04"],["Gangavaram","గంగవరం","V05"]]
@@ -270,7 +272,7 @@
   const pretty = h => { const s = h.replace(/_/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
   const fmtPrice = v => { const n = Number(v); return isNaN(n) ? esc(v) : '₹' + n.toLocaleString('en-IN'); };
 
-  let headers = [], rows = [], pack = null, addons = null, villages = null, needsPasscode = false;
+  let headers = [], rows = [], pack = null, groups = null, plan = -1, villages = null, needsPasscode = false;
   let areaMap = new Map();          // area (lower case) → { en, te }
   let nextNumber = 1, ready = false;
 
@@ -325,34 +327,20 @@
     return String(r[pi]).trim() + (parts.length ? ' — ' + parts.join(' · ') : '');
   }
 
-  // ---------------- add-ons (second tab, same columns as a package) ----------------
-  const addonCols = () => addons && addons.headers ? addons.headers.map(h => String(h).trim()) : [];
-  const addonRows = () => addons && addons.rows ? addons.rows : [];
-  const addonIdx = () => addonCols().findIndex(h => h.toLowerCase() === 'pack_id');
-  const addonById = id => { const i = addonIdx(); return i < 0 ? null : addonRows().find(r => norm(r[i]) === norm(id)) || null; };
-  function addonLabel(r){
-    const ah = addonCols(), ai = addonIdx(), parts = [];
-    ah.forEach((h, j) => {
-      const v = String(r[j] == null ? '' : r[j]).trim();
-      if (j === ai || !v) return;
-      const k = h.toLowerCase();
-      parts.push(k.includes('price') ? fmtPrice(v).replace('&#39;', "'") + '/month' : k === 'months' ? v + (v === '1' ? ' month' : ' months') : v);
-    });
-    return String(r[ai]).trim() + (parts.length ? ' — ' + parts.join(' · ') : '');
+  // ---------------- Wifi / Wifi + TV radio buttons (packs1 / packs2) ----------------
+  const packIdOpts = rs => { const pi = packCols().findIndex(x => x.toLowerCase() === 'pack_id');
+    return rs.map(r => '<option value="' + esc(String(r[pi]).trim()) + '">' + esc(packLabel(r)) + '</option>').join(''); };
+  function planHtml(){
+    if (!groups || !groups.length) return '';
+    return '<div class="plans" id="plans" role="radiogroup" aria-label="Plan type">' +
+      groups.map((g, i) => '<label class="plan"><input type="radio" name="plan" value="' + i + '"><span>' + esc(g.label) + '</span></label>').join('') + '</div>';
   }
-  const pickedAddons = () => [...groupsEl.querySelectorAll('input[data-addon]:checked')].map(el => el.dataset.addon);
-  function addonBoxHtml(){
-    const ai = addonIdx(); if (ai < 0 || !addonRows().length) return '';
-    return '<div class="pack" id="addonBox"><div class="pack-title">Add-ons (optional): tick any extra packs</div>' +
-      addonRows().map(r => { const id = String(r[ai]).trim();
-        return '<label class="addon-row"><input type="checkbox" data-addon="' + esc(id) + '"><span>' + esc(addonLabel(r)) + '</span></label>'; }).join('') +
-      '<div class="addon-total" id="addonTotal"></div></div>';
-  }
-  function showAddonTotal(){
-    const t = $('addonTotal'); if (!t) return;
-    const ids = pickedAddons(), pi = addonCols().findIndex(h => h.toLowerCase().includes('price'));
-    const sum = ids.reduce((a, id) => { const r = addonById(id); return a + (r && pi >= 0 ? Number(r[pi]) || 0 : 0); }, 0);
-    t.textContent = ids.length ? ids.length + ' add-on' + (ids.length > 1 ? 's' : '') + ' selected · ₹' + sum.toLocaleString('en-IN') + ' / month extra' : '';
+  // the package list shows only the chosen group
+  function fillPackSelect(){
+    const sel = ctlBy('pack_id'); if (!sel || !groups) return;
+    sel.innerHTML = plan < 0 ? '<option value="">Choose Wifi or Wifi + TV first…</option>'
+      : '<option value="">Choose a package…</option>' + packIdOpts(groups[plan].rows || []);
+    sel.disabled = plan < 0; sel.value = ''; showPack();
   }
 
   // ---------------- building the form from the sheet's headers ----------------
@@ -377,8 +365,8 @@
         villageList().map(v => '<option value="' + esc(v.en) + '">' + esc(v.en + (v.te ? ' — ' + v.te : '')) + '</option>').join('') + '</select>';
     } else if (f.select && pack && packRows().length){
       const pi = packCols().findIndex(x => x.toLowerCase() === 'pack_id');
-      control = '<select' + common + '><option value="">Choose a package…</option>' +
-        packRows().map(r => '<option value="' + esc(String(r[pi]).trim()) + '">' + esc(packLabel(r)) + '</option>').join('') + '</select>';
+      control = groups ? '<select' + common + ' disabled><option value="">Choose Wifi or Wifi + TV first…</option></select>'
+        : '<select' + common + '><option value="">Choose a package…</option>' + packIdOpts(packRows()) + '</select>';
     } else if (f.textarea){
       control = '<textarea' + common + ' rows="2"' + (f.ph ? ' placeholder="' + esc(f.ph) + '"' : '') + '></textarea>';
     } else {
@@ -398,15 +386,16 @@
   function renderForm(){
     const order = ['Customer','Area','Package','Notes','More details'];
     const by = {}; order.forEach(g => by[g] = []);
-    headers.forEach(h => { if (h && h.toLowerCase() !== 'addon_id') by[groupOf(h.toLowerCase())].push(h); });   // addon_id is filled by the tick boxes
+    headers.forEach(h => { if (h) by[groupOf(h.toLowerCase())].push(h); });
     let html = '';
     order.forEach(g => {
       if (!by[g].length) return;
-      html += '<section class="group"><h2>' + esc(g) + '</h2><div class="fields">' + by[g].map(fieldHtml).join('') + '</div>' +
-              (g === 'Package' && col('pack_id') >= 0 && pack ? '<div class="pack" id="packBox"></div>' + addonBoxHtml() : '') + '</section>';
+      html += '<section class="group"><h2>' + esc(g) + '</h2>' + (g === 'Package' ? planHtml() : '') + '<div class="fields">' + by[g].map(fieldHtml).join('') + '</div>' +
+              (g === 'Package' && col('pack_id') >= 0 && pack ? '<div class="pack" id="packBox"></div>' : '') + '</section>';
     });
     if (!villageList()) html += '<datalist id="areaList">' + [...areaMap.values()].sort((a, b) => a.en.localeCompare(b.en)).map(a => '<option value="' + esc(a.en) + '"></option>').join('') + '</datalist>';
     groupsEl.innerHTML = html;
+    plan = -1;
     resetValues();
     showPack();
   }
@@ -456,7 +445,10 @@
       else if (te && te.dataset.auto === '1' && !known){ te.value = ''; delete te.dataset.auto; }
     } else if (k === 'area_te' || k === 'cust_id1'){ delete el.dataset.auto; }
   });
-  form.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.addon !== undefined) showAddonTotal(); if (e.target.dataset && e.target.dataset.h && e.target.dataset.h.toLowerCase() === 'pack_id') showPack(); });
+  form.addEventListener('change', e => {
+    if (e.target.name === 'plan'){ plan = Number(e.target.value); const p = $('plans'); if (p) p.classList.remove('invalid'); clearError('pack_id'); fillPackSelect(); return; }
+    if (e.target.dataset && e.target.dataset.h && e.target.dataset.h.toLowerCase() === 'pack_id') showPack();
+  });
 
   function setError(k, text){
     const f = groupsEl.querySelector('.field[data-k="' + k + '"]');
@@ -477,7 +469,6 @@
       if (k === 'cust_id1' && el.dataset.auto === '1') v = '';      // untouched suggestion: let the sheet number it when saving
       c[el.dataset.h] = v;
     });
-    const ads = pickedAddons(); if (ads.length) c['addon_id'] = ads.join(',');
     // an area that already exists is saved with its existing spelling (and Telugu name), so the area filter never shows it twice
     const ha = headers.find(x => x.toLowerCase() === 'area'), ht = headers.find(x => x.toLowerCase() === 'area_te');
     if (ha && c[ha]){
@@ -491,6 +482,7 @@
   function validate(c){
     const problems = [];                                 // [[column, message], …]
     const v = k => { const h = headers.find(x => x.toLowerCase() === k); return h ? (c[h] || '') : ''; };
+    if (groups && plan < 0){ const p = $('plans'); if (p) p.classList.add('invalid'); }
     REQUIRED.forEach(k => { if (col(k) >= 0 && !v(k)) problems.push([k, (FIELD[k] ? FIELD[k].label : pretty(k)) + ' is required.']); });
     if (v('phone') && !/^\+?\d{7,15}$/.test(v('phone'))) problems.push(['phone', 'Enter a valid phone number (digits only, 7 to 15).']);
     const i2 = col('cust_id2');
@@ -551,9 +543,8 @@
     const v = k => { const h = headers.find(x => x.toLowerCase() === k); return h ? (c[h] || '') : ''; };
     const pid = v('pack_id'), pr = pid ? packById(pid) : null;
     const items = [['Name', v('cust_name')], ['Customer ID', v('cust_id2')], ['Customer number', res.cust_id1 || v('cust_id1')],
-                   ['Phone', v('phone')], ['Area', v('area')], ['Package', pr ? packLabel(pr) : pid],
-                   ['Add-ons', (c['addon_id'] || '').split(',').filter(Boolean).map(id => { const r = addonById(id); return r ? addonLabel(r) : id; }).join('; ')]].filter(x => x[1]);
-    $('summary').innerHTML = items.map(([l, t]) => '<div' + (l === 'Package' || l === 'Add-ons' ? ' class="wide"' : '') + '><div class="pl">' + esc(l) + '</div><div class="pv">' + esc(t) + '</div></div>').join('');
+                   ['Phone', v('phone')], ['Area', v('area')], ['Package', pr ? packLabel(pr) : pid]].filter(x => x[1]);
+    $('summary').innerHTML = items.map(([l, t]) => '<div' + (l === 'Package' ? ' class="wide"' : '') + '><div class="pl">' + esc(l) + '</div><div class="pv">' + esc(t) + '</div></div>').join('');
     $('doneTitle').textContent = res.demo ? 'Demo only: nothing was saved' : 'Customer saved';
     $('doneNote').textContent = res.demo ? 'No sheet is connected, so this was only a test of the form.'
       : v('cust_name') + ' was added to the sheet (row ' + res.row + '). They will show up when you search.';
@@ -571,12 +562,12 @@
   // ---------------- loading the sheet's headers, areas and packages ----------------
   function setup(d){
     headers = (d.headers || []).map(x => String(x).trim());
-    rows = d.rows || []; pack = d.packages || null; addons = d.addons || null; villages = d.villages || null; needsPasscode = !!(d.config && d.config.needsPasscode);
+    rows = d.rows || []; pack = d.packages || null; groups = d.packGroups && d.packGroups.length ? d.packGroups : null; villages = d.villages || null; needsPasscode = !!(d.config && d.config.needsPasscode);
     if (col('cust_name') < 0){ setStatus('error', 'column "cust_name" not found in the sheet'); return; }
     learn(); renderForm();
     $('passGroup').hidden = !needsPasscode;
     ready = true; saveBtn.disabled = false;
-    setStatus('live', rows.length.toLocaleString('en-IN') + ' customers' + (pack ? ', ' + packRows().length + ' packages' : '') + (addonRows().length ? ', ' + addonRows().length + ' add-ons' : '') + (villageList() ? ', ' + villageList().length + ' villages' : '') + ' in the sheet');
+    setStatus('live', rows.length.toLocaleString('en-IN') + ' customers' + (pack ? ', ' + packRows().length + ' packages' + (groups ? ' (' + groups.map(g => g.label + ' ' + g.rows.length).join(', ') + ')' : '') : '') + (villageList() ? ', ' + villageList().length + ' villages' : '') + ' in the sheet');
     if (!pack) setMsg('No "pack" tab was found in the sheet, so the package is typed in as plain text.', 'info');
   }
 
