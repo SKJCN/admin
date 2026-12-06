@@ -101,6 +101,7 @@
   .plan input{width:22px;min-height:22px;height:22px;padding:0;margin:0;flex:none;accent-color:var(--accent);}
   .plan:has(input:checked){border-color:var(--accent);background:rgba(255,97,21,.08);}
   .plans.invalid .plan{border-color:var(--unpaid-red);}
+  .step{font-size:13px;font-weight:600;color:var(--accent-deep);margin:0 0 8px;}
   .pl{font-size:12.5px;color:var(--ink-soft);margin-bottom:2px;line-height:1.5;}
   .pv{font-size:15px;line-height:1.5;overflow-wrap:anywhere;}
   .pv.mono{font-family:'IBM Plex Mono',monospace;font-size:14px;}
@@ -332,15 +333,22 @@
     return rs.map(r => '<option value="' + esc(String(r[pi]).trim()) + '">' + esc(packLabel(r)) + '</option>').join(''); };
   function planHtml(){
     if (!groups || !groups.length) return '';
-    return '<div class="plans" id="plans" role="radiogroup" aria-label="Plan type">' +
-      groups.map((g, i) => '<label class="plan"><input type="radio" name="plan" value="' + i + '"><span>' + esc(g.label) + '</span></label>').join('') + '</div>';
+    return '<div class="step">Step 1 · Select plan type <span class="req" aria-hidden="true">*</span></div>' +
+      '<div class="plans" id="plans" role="radiogroup" aria-label="Plan type">' +
+      groups.map((g, i) => '<label class="plan"><input type="radio" name="plan" value="' + i + '"><span>' + esc(g.label) + '</span></label>').join('') + '</div>' +
+      '<div class="err" id="e_plan" style="margin:-8px 0 14px"></div>';
   }
   // the package list shows only the chosen group
   function fillPackSelect(){
     const sel = ctlBy('pack_id'); if (!sel || !groups) return;
     sel.innerHTML = plan < 0 ? '<option value="">Choose Wifi or Wifi + TV first…</option>'
-      : '<option value="">Choose a package…</option>' + packIdOpts(groups[plan].rows || []);
-    sel.disabled = plan < 0; sel.value = ''; showPack();
+      : '<option value="">Choose a ' + esc(groups[plan].label) + ' package…</option>' + packIdOpts(groups[plan].rows || []);
+    sel.disabled = plan < 0; sel.value = '';
+    headers.forEach(h => { if (isPackOverride(h.toLowerCase())){ const el = ctl(h); if (el) el.value = ''; } });   // old overrides belonged to the old choice
+    const after = $('afterPlan'); if (after) after.hidden = plan < 0;
+    const lab = groupsEl.querySelector('label[for="f_pack_id"]');
+    if (lab && plan >= 0) lab.innerHTML = 'Step 2 · Select a ' + esc(groups[plan].label) + ' package <span class="req" aria-hidden="true">*</span>';
+    showPack();
   }
 
   // ---------------- building the form from the sheet's headers ----------------
@@ -390,8 +398,11 @@
     let html = '';
     order.forEach(g => {
       if (!by[g].length) return;
-      html += '<section class="group"><h2>' + esc(g) + '</h2>' + (g === 'Package' ? planHtml() : '') + '<div class="fields">' + by[g].map(fieldHtml).join('') + '</div>' +
-              (g === 'Package' && col('pack_id') >= 0 && pack ? '<div class="pack" id="packBox"></div>' : '') + '</section>';
+      html += '<section class="group"><h2>' + esc(g) + '</h2>' + (g === 'Package' ? planHtml() : '') +
+              (g === 'Package' && groups ? '<div id="afterPlan" hidden>' : '') +
+              '<div class="fields">' + by[g].map(fieldHtml).join('') + '</div>' +
+              (g === 'Package' && col('pack_id') >= 0 && pack ? '<div class="pack" id="packBox"></div>' : '') +
+              (g === 'Package' && groups ? '</div>' : '') + '</section>';
     });
     if (!villageList()) html += '<datalist id="areaList">' + [...areaMap.values()].sort((a, b) => a.en.localeCompare(b.en)).map(a => '<option value="' + esc(a.en) + '"></option>').join('') + '</datalist>';
     groupsEl.innerHTML = html;
@@ -446,7 +457,7 @@
     } else if (k === 'area_te' || k === 'cust_id1'){ delete el.dataset.auto; }
   });
   form.addEventListener('change', e => {
-    if (e.target.name === 'plan'){ plan = Number(e.target.value); const p = $('plans'); if (p) p.classList.remove('invalid'); clearError('pack_id'); fillPackSelect(); return; }
+    if (e.target.name === 'plan'){ plan = Number(e.target.value); const p = $('plans'); if (p) p.classList.remove('invalid'); clearError('pack_id'); const pe = $('e_plan'); if (pe) pe.textContent = ''; fillPackSelect(); return; }
     if (e.target.dataset && e.target.dataset.h && e.target.dataset.h.toLowerCase() === 'pack_id') showPack();
   });
 
@@ -482,8 +493,9 @@
   function validate(c){
     const problems = [];                                 // [[column, message], …]
     const v = k => { const h = headers.find(x => x.toLowerCase() === k); return h ? (c[h] || '') : ''; };
-    if (groups && plan < 0){ const p = $('plans'); if (p) p.classList.add('invalid'); }
-    REQUIRED.forEach(k => { if (col(k) >= 0 && !v(k)) problems.push([k, (FIELD[k] ? FIELD[k].label : pretty(k)) + ' is required.']); });
+    const needPlan = groups && plan < 0;
+    if (needPlan){ const p = $('plans'); if (p){ p.classList.add('invalid'); p.scrollIntoView({block:'center', behavior:'smooth'}); } $('e_plan').textContent = 'Choose Wifi or Wifi + TV first.'; problems.push(['plan', '']); }
+    REQUIRED.forEach(k => { if (needPlan && k === 'pack_id') return; if (col(k) >= 0 && !v(k)) problems.push([k, (FIELD[k] ? FIELD[k].label : pretty(k)) + ' is required.']); });
     if (v('phone') && !/^\+?\d{7,15}$/.test(v('phone'))) problems.push(['phone', 'Enter a valid phone number (digits only, 7 to 15).']);
     const i2 = col('cust_id2');
     if (v('cust_id2') && i2 >= 0 && rows.some(r => norm(r[i2]) === norm(v('cust_id2')))) problems.push(['cust_id2', 'This Customer ID is already used.']);
