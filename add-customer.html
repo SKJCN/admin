@@ -214,7 +214,7 @@
   // The Apps Script Web app URL. Normally you do NOT need to paste it here: the profile icon on the
   // search page opens this page with the same URL already attached. Paste it only if you open this page directly.
   // ============================================================
-  const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbxDcd68KoBs1pPXXIgNXM5E40fM8aqyAYsD1HmfB4QKf3GOri7vku-izAQSod-YaYPa/exec";
+  const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbwIjCfN3wd4RUZ981L3HLsrdPHt7DYziYCgfURJF-3ZRxZk9RTvWONiJ3nVYQuOoKkP/exec";
   const SEARCH_PAGE = "customer-search.html";
 
   // Sheet columns that must be filled in before a customer can be saved
@@ -580,7 +580,12 @@
     $('passGroup').hidden = !needsPasscode;
     ready = true; saveBtn.disabled = false;
     setStatus('live', rows.length.toLocaleString('en-IN') + ' customers' + (pack ? ', ' + packRows().length + ' packages' + (groups ? ' (' + groups.map(g => g.label + ' ' + g.rows.length).join(', ') + ')' : '') : '') + (villageList() ? ', ' + villageList().length + ' villages' : '') + ' in the sheet');
-    if (!pack) setMsg('No "pack" tab was found in the sheet, so the package is typed in as plain text.', 'info');
+    // tell the user exactly why the package choices are missing
+    if (!d.version || Number(d.version) < 3){
+      setMsg('Your Google Apps Script is still the OLD version, so it does not send the Wifi / Wifi + TV packages. Paste the new CustomerSearch_Code.gs into Extensions → Apps Script, then Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.', 'error');
+    } else if (!pack){
+      setMsg('The script is up to date but found no package tabs. Tabs in your sheet: ' + (d.tabs || []).join(', ') + '. Name them "packs1" (Wifi) and "packs2" (Wifi + TV).', 'error');
+    }
   }
 
   async function init(){
