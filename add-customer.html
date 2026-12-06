@@ -214,7 +214,7 @@
   // The Apps Script Web app URL. Normally you do NOT need to paste it here: the profile icon on the
   // search page opens this page with the same URL already attached. Paste it only if you open this page directly.
   // ============================================================
-  const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbwIjCfN3wd4RUZ981L3HLsrdPHt7DYziYCgfURJF-3ZRxZk9RTvWONiJ3nVYQuOoKkP/exec";
+  const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbz2SeAeVh6Y03aY3Xsa2KfQTr8Fuk0FFjHA9jz2iY2tOc9LJ1A7gEOX42PUCY3SbQiU/exec";
   const SEARCH_PAGE = "customer-search.html";
 
   // Sheet columns that must be filled in before a customer can be saved
@@ -273,7 +273,7 @@
   const pretty = h => { const s = h.replace(/_/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
   const fmtPrice = v => { const n = Number(v); return isNaN(n) ? esc(v) : '₹' + n.toLocaleString('en-IN'); };
 
-  let headers = [], rows = [], pack = null, groups = null, plan = -1, villages = null, needsPasscode = false;
+  let diag = '', headers = [], rows = [], pack = null, groups = null, plan = -1, villages = null, needsPasscode = false;
   let areaMap = new Map();          // area (lower case) → { en, te }
   let nextNumber = 1, ready = false;
 
@@ -332,6 +332,7 @@
   const packIdOpts = rs => { const pi = packCols().findIndex(x => x.toLowerCase() === 'pack_id');
     return rs.map(r => '<option value="' + esc(String(r[pi]).trim()) + '">' + esc(packLabel(r)) + '</option>').join(''); };
   function planHtml(){
+    if ((!groups || !groups.length) && diag) return '<div class="banner" style="margin:0 0 14px"><b>Wifi / Wifi + TV choice is not available.</b><br>' + esc(diag) + '</div>';
     if (!groups || !groups.length) return '';
     return '<div class="step">Step 1 · Select plan type <span class="req" aria-hidden="true">*</span></div>' +
       '<div class="plans" id="plans" role="radiogroup" aria-label="Plan type">' +
@@ -576,6 +577,11 @@
     headers = (d.headers || []).map(x => String(x).trim());
     rows = d.rows || []; pack = d.packages || null; groups = d.packGroups && d.packGroups.length ? d.packGroups : null; villages = d.villages || null; needsPasscode = !!(d.config && d.config.needsPasscode);
     if (col('cust_name') < 0){ setStatus('error', 'column "cust_name" not found in the sheet'); return; }
+    // why would the Wifi / Wifi + TV buttons be missing? (shown inside the Package section)
+    const tail = String(url || '').replace(/\/exec.*$/, '').slice(-8);
+    if (!d.version || Number(d.version) < 3) diag = 'The Google script this page is connected to (…' + tail + ') is the OLD version. Paste the new CustomerSearch_Code.gs into THAT script and deploy a New version. If you made a "New deployment", its URL is different: put the new URL in the search page and here.';
+    else if (!groups) diag = 'The script (…' + tail + ', version ' + d.version + ') found no package tabs. Tabs it can see: ' + (d.tabs || []).join(', ') + '. Name them packs1 and packs2.';
+    else diag = '';
     learn(); renderForm();
     $('passGroup').hidden = !needsPasscode;
     ready = true; saveBtn.disabled = false;
